@@ -58,13 +58,25 @@ Rutele publice de coadă întorc `{"in_desfasurare":[...],"in_asteptare":[...]}`
 
 ### 1. Inițializare bază de date
 
-Din terminalul MySQL:
+Deschideți Command Prompt (`cmd`) direct în directorul rădăcină al proiectului, acolo unde se află fișierul `database.sql`, apoi rulați una dintre comenzile de mai jos. Opțiunea A se folosește dacă `mysql` este configurat în variabila `PATH` a sistemului:
 
-```powershell
-cmd /c "mysql -u root -p < database.sql"
+```cmd
+mysql -u root -p --default-character-set=utf8mb4 < database.sql
 ```
 
-Rulați comanda din rădăcina repository-ului. Scriptul creează baza `queue_management`, cele patru tabele, serviciile, ghișeele și utilizatorii de test. Rulați-l într-o bază de date nouă/golită: tabelele sunt create cu `CREATE TABLE`, fără ștergerea datelor existente.
+Dacă `mysql` nu este configurat în `PATH`, folosiți calea completă către executabil:
+
+```cmd
+"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p --default-character-set=utf8mb4 < database.sql
+```
+
+Adaptați folderul versiunii din cale, de exemplu `MySQL Server 8.0` sau `MySQL Server 8.4`, în funcție de instalarea locală. Dacă MySQL folosește un port diferit de cel implicit (`3306`), adăugați opțiunea `-P <port>` înainte de `-p`; de exemplu, pentru portul `3307`:
+
+```cmd
+mysql -u root -P 3307 -p --default-character-set=utf8mb4 < database.sql
+```
+
+Scriptul creează baza `queue_management`, cele patru tabele, serviciile, ghișeele și utilizatorii de test. Rulați-l într-o bază de date nouă/golită: tabelele sunt create cu `CREATE TABLE`, fără ștergerea datelor existente.
 
 ### 2. Configurare și pornire backend
 
