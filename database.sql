@@ -74,4 +74,5 @@ INSERT INTO ghisee (numar_ghiseu, serviciu_id, status) VALUES
 INSERT INTO utilizatori (username, parola_hash, rol, ghiseu_id) VALUES
   ('admin', '$2a$10$G/65WqqY6G7N0XeMLNfbOeiMWXDaPZvLS2zpbEEQeDyQGzhPm3x.C', 'admin', NULL),
   ('operator1', '$2a$10$u/6O3alKzWFVCNcBrDfidO97H18pZVG48hDsX8CmVIhELzY8ZD8R6', 'operator', 1),
-  ('operator2', '$2a$10$u/6O3alKzWFVCNcBrDfidO97H18pZVG48hDsX8CmVIhELzY8ZD8R6', 'operator', 2);
+  ('operator2', '$2a$10$u/6O3alKzWFVCNcBrDfidO97H18pZVG48hDsX8CmVIhELzY8ZD8R6', 'operator', 2),
+  ('operator3', '$2a$10$u/6O3alKzWFVCNcBrDfidO97H18pZVG48hDsX8CmVIhELzY8ZD8R6', 'operator', 3);

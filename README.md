@@ -1,6 +1,6 @@
 # Sistem de bonuri de ordine
 
-Aplicație full-stack pentru emiterea și gestionarea bonurilor la ghișee. Interfața este construită cu React și Vite, API-ul cu Node.js/Express (ES Modules), iar datele sunt stocate în MySQL. Rutele pentru interfața web sunt `/kiosk`, `/afisaj`, `/login`, `/operator` și `/admin`; zonele de operator și administrator cer sesiunea corespunzătoare. Actualizarea afișajului public și a panoului operatorului se face prin polling la 3 secunde; nu sunt folosite WebSockets sau ORM.
+Aplicație full-stack pentru emiterea și gestionarea bonurilor la ghișee. Interfața este construită cu React și Vite, API-ul cu Node.js/Express (ES Modules), iar datele sunt stocate în MySQL. Pagina publică afișează simultan bonurile chemate, coada de așteptare și serviciile disponibile pentru emitere; filtrul de serviciu se aplică ambelor liste live. Rutele pentru interfața web sunt `/kiosk`, `/afisaj`, `/login`, `/operator` și `/admin`; zonele de operator și administrator cer sesiunea corespunzătoare. Actualizarea afișajului public și a panoului operatorului se face prin polling la 3 secunde; nu sunt folosite WebSockets sau ORM.
 
 ## Arhitectură
 
@@ -100,5 +100,6 @@ Deschideți adresa afișată de Vite (implicit `http://localhost:5173`). CORS ș
 ## Note de implementare
 
 - Sesiunile folosesc store-ul implicit `MemoryStore` oferit de `express-session`, potrivit pentru dezvoltare locală, nu pentru deployment cu mai multe instanțe.
-- Pentru emiterea bonurilor, tranzacția blochează rândul serviciului și numără bonurile emise în ziua curentă; pentru un mediu cu trafic ridicat, secvențele zilnice pot fi mutate într-un tabel dedicat de contoare.
+- Pentru emiterea bonurilor, tranzacția blochează serviciul și ghișeele deschise, apoi calculează următorul număr zilnic; pentru un mediu cu trafic ridicat, secvențele pot fi mutate într-un tabel dedicat de contoare.
+- Lista publică de servicii include starea fiecărui ghișeu și câmpul `este_deschis`; emiterea bonurilor este permisă doar dacă serviciul are cel puțin un ghișeu deschis.
 - Validările de intrare sunt efectuate în backend înaintea operațiilor SQL, iar interogările folosesc parametri pentru valorile furnizate de client.

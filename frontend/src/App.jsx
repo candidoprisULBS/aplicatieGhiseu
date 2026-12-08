@@ -12,6 +12,11 @@ const prettyStatus = (status) => ({
   inchis: 'Închis',
 }[status] || status || '—');
 const isServiceActive = (service) => service.activ === true || service.activ === 1 || service.activ === '1';
+const isServiceOpen = (service) =>
+  service.este_deschis === true || service.este_deschis === 1 || service.este_deschis === '1';
+const closedCounterNames = (service) =>
+  (service.ghisee || []).filter((counter) => counter.status !== 'deschis')
+    .map((counter) => counter.numar_ghiseu);
 
 function useRemote(load, dependencies = []) {
   const [data, setData] = useState(null);
@@ -103,7 +108,6 @@ function App() {
     return <Login onLogin={handleLogin} error={authError} onBack={() => { setAuthError(''); navigate('/kiosk'); }} />;
   }
   return <PublicApp
-    initialTab={screen === 'afisaj' ? 'afisaj' : 'bon'}
     onNavigate={navigate}
     user={user}
     authError={authError}
@@ -113,21 +117,27 @@ function App() {
   />;
 }
 
-function PublicApp({ initialTab, onNavigate, user, authError, onAuthError, onDashboard, onLogin }) {
-  const [tab, setTab] = useState(initialTab);
+function PublicApp({ onNavigate, user, authError, onAuthError, onDashboard, onLogin }) {
   const [ticketNotice, setTicketNotice] = useState(null);
   const [ticketError, setTicketError] = useState('');
+  const [selectedService, setSelectedService] = useState('all');
   const { data: servicesRaw, loading: servicesLoading, error: serviceError, refresh: refreshServices } = useRemote(api.servicii);
   const { data: queue, loading: queueLoading, error: queueError, refresh: refreshQueue } = useRemote(api.bonuri);
   const services = Array.isArray(servicesRaw) ? servicesRaw : servicesRaw?.servicii || [];
-  function selectTab(nextTab) {
-    setTab(nextTab);
-    onNavigate(nextTab === 'afisaj' ? '/afisaj' : '/kiosk');
-  }
+  const activeServices = services.filter(isServiceActive);
+  const selectedServiceInfo = activeServices.find((service) => String(service.id) === selectedService);
+  const isSelectedService = (ticket) => selectedService === 'all' ||
+    String(ticket.serviciu_id) === selectedService;
+  const filteredCurrent = (queue?.in_desfasurare || []).filter(isSelectedService);
+  const filteredWaiting = (queue?.in_asteptare || []).filter(isSelectedService);
 
   useEffect(() => {
-    setTab(initialTab);
-  }, [initialTab]);
+    if (selectedService !== 'all' &&
+        !activeServices.some((service) => String(service.id) === selectedService)) {
+      setSelectedService('all');
+    }
+  }, [servicesRaw, selectedService]);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       refreshServices(true);
@@ -142,15 +152,13 @@ function PublicApp({ initialTab, onNavigate, user, authError, onAuthError, onDas
     try {
       const result = await api.createBon(service.id);
       setTicketNotice({ ticket: result?.bon || result, service: service.nume });
-      selectTab('bon');
       refreshQueue(true);
     } catch (error) {
       setTicketError(error.message);
+      refreshServices(true);
     }
   }
 
-  const waiting = queue?.in_asteptare || [];
-  const ongoing = queue?.in_desfasurare || [];
   return (
     <div className="public-shell">
       <header className="public-header">
@@ -160,24 +168,39 @@ function PublicApp({ initialTab, onNavigate, user, authError, onAuthError, onDas
       <main className="public-main">
         <Notice onClose={() => onAuthError('')}>{authError}</Notice>
         <section className="public-hero">
-          <div className="hero-copy"><span className="eyebrow"><span className="eyebrow-dot" /> SERVICII PUBLICE, FĂRĂ AȘTEPTARE</span><h1>Un rând mai simplu.<br /><span>Mai mult timp pentru tine.</span></h1><p>Alege serviciul de care ai nevoie, ia un bon și urmărește-ți rândul în timp real.</p>
-            <div className="hero-actions"><Button onClick={() => selectTab('bon')}>Ia un bon <Icon name="arrow" size={18} /></Button><button className="text-button" onClick={() => selectTab('afisaj')}><Icon name="monitor" size={18} /> Vezi afișajul</button></div>
-            <div className="hero-proof"><span className="proof-avatars"><i>✓</i><i>✓</i><i>✓</i></span><span>Un serviciu mai clar, pentru toată lumea</span></div>
+          <div className="public-hero-heading">
+            <div>
+              <span className="eyebrow">ACTUALIZARE AUTOMATĂ · LA FIECARE 3 SECUNDE</span>
+              <h1>Afișaj coadă</h1>
+              <p>Urmărește bonurile chemate și ghișeele alocate.</p>
+            </div>
+            <span className="live-indicator"><i /> LIVE</span>
           </div>
-          <div className="hero-visual" aria-label="Desen ilustrativ cu numere de ordine"><div className="visual-orbit orbit-one" /><div className="visual-orbit orbit-two" /><div className="visual-card visual-card-back"><span>ACUM SE SERVEȘTE</span><strong>B-028</strong><small>Ghișeul 03</small></div><div className="visual-card visual-card-front"><span className="mini-status"><i /> RÂNDUL TĂU</span><strong>B-032</strong><small>Estimat: ~8 minute</small><div className="ticket-progress"><i /></div><div className="visual-card-foot"><span>3 persoane înaintea ta</span><Icon name="arrow" size={17} /></div></div><span className="visual-sparkle sparkle-a">✳</span><span className="visual-sparkle sparkle-b">✳</span></div>
+          <ServiceQueueFilter
+            services={activeServices}
+            selectedService={selectedService}
+            onSelect={setSelectedService}
+          />
+          <QueueNowServing
+            current={filteredCurrent}
+            selectedService={selectedServiceInfo}
+            loading={queueLoading}
+            error={queueError}
+          />
         </section>
-        <div className="public-tabs" role="tablist"><button className={tab === 'bon' ? 'active' : ''} onClick={() => selectTab('bon')} role="tab">Ia un bon</button><button className={tab === 'afisaj' ? 'active' : ''} onClick={() => selectTab('afisaj')} role="tab">Afișaj coadă <span className="live-dot" /></button></div>
-        {tab === 'bon' ? (
+        <div className="public-content-grid">
           <section className="public-panel">
-            <div className="section-heading"><div><span className="eyebrow">ALEGE ȘI PORNEȘTE</span><h2>De ce ai nevoie astăzi?</h2><p>Selectează un serviciu pentru a primi bonul de ordine.</p></div><span className="service-count">{services.length} servicii disponibile</span></div>
+            <div className="section-heading"><div><span className="eyebrow">EMITERE BON</span><h2>Ia un bon</h2><p>Selectează serviciul pentru care dorești să intri la rând.</p></div><span className="service-count">{activeServices.length} servicii disponibile</span></div>
             <Notice type="success" onClose={() => setTicketNotice(null)}>{ticketNotice && <TicketConfirmation notice={ticketNotice} />}</Notice>
             <Notice onClose={() => setTicketError('')}>{ticketError || serviceError}</Notice>
-            {servicesLoading && !servicesRaw ? <Spinner label="Se încarcă serviciile..." /> : services.length ? <div className="service-grid">{services.filter(isServiceActive).map((service, index) => <ServiceCard key={service.id} service={service} index={index} onClick={() => getTicket(service)} />)}</div> : <EmptyState title="Momentan nu sunt servicii disponibile" description="Te rugăm să revii puțin mai târziu." /> }
+            {servicesLoading && !servicesRaw ? <Spinner label="Se încarcă serviciile..." /> : activeServices.length ? <div className="service-grid">{activeServices.map((service, index) => <ServiceCard key={service.id} service={service} index={index} onClick={() => getTicket(service)} />)}</div> : <EmptyState title="Momentan nu sunt servicii disponibile" description="Te rugăm să revii puțin mai târziu." />}
             <div className="reassurance"><Icon name="check" size={18} /> Bonul este gratuit și nu te obligă la nimic.</div>
           </section>
-        ) : (
-          <QueueDisplay queue={queue} loading={queueLoading} error={queueError} />
-        )}
+          <QueueWaiting
+            waiting={filteredWaiting}
+            loading={queueLoading}
+          />
+        </div>
       </main>
       <footer className="public-footer"><Brand compact /><span>Servicii publice, gândite pentru oameni.</span><span>© {new Date().getFullYear()} · Toate drepturile rezervate</span></footer>
     </div>
@@ -193,25 +216,98 @@ function TicketConfirmation({ notice }) {
 
 function ServiceCard({ service, index, onClick }) {
   const symbols = ['◈', '⌂', '▤', '◇', '◎', '⌘'];
-  return <button className="service-card" onClick={onClick}><span className={`service-icon service-icon-${index % 6}`}>{symbols[index % symbols.length]}</span><span className="service-card-copy"><strong>{service.nume}</strong><small>{service.descriere || 'Primește bonul și urmărește rândul tău.'}</small><span className="service-card-action">Ia un bon <Icon name="arrow" size={16} /></span></span><Icon name="chevron" size={18} /></button>;
+  const isOpen = isServiceOpen(service);
+  return <button className={`service-card${isOpen ? '' : ' service-card-closed'}`} onClick={onClick} disabled={!isOpen}>
+    <span className={`service-icon service-icon-${index % 6}`}>{symbols[index % symbols.length]}</span>
+    <span className="service-card-copy">
+      <strong>{service.nume}</strong>
+      <small>{service.descriere || 'Primește bonul și urmărește rândul tău.'}</small>
+      {isOpen
+        ? <span className="service-card-action">Ia un bon <Icon name="arrow" size={16} /></span>
+        : <span className="service-card-status">Ghișeu închis — nu se eliberează bonuri</span>}
+    </span>
+    {isOpen && <Icon name="chevron" size={18} />}
+  </button>;
 }
 
-function QueueDisplay({ queue, loading, error }) {
-  const waiting = queue?.in_asteptare || [];
-  const current = queue?.in_desfasurare || [];
-  return <section className="queue-display">
-    <div className="queue-display-heading"><div><span className="eyebrow">ACTUALIZARE AUTOMATĂ · LA FIECARE 3 SECUNDE</span><h2>Urmărește coada</h2><p>Numerele se actualizează automat, în timp real.</p></div><span className="live-indicator"><i /> LIVE</span></div>
+function ServiceQueueFilter({ services, selectedService, onSelect }) {
+  return <div className="service-queue-filter" aria-label="Filtrează coada după serviciu">
+    <button
+      type="button"
+      className={`service-filter-pill${selectedService === 'all' ? ' selected' : ''}`}
+      aria-pressed={selectedService === 'all'}
+      onClick={() => onSelect('all')}
+    >
+      Toate serviciile
+    </button>
+    {services.map((service) => (
+      <ServiceFilterButton
+        key={service.id}
+        service={service}
+        selected={selectedService === String(service.id)}
+        onSelect={() => onSelect(String(service.id))}
+      />
+    ))}
+  </div>;
+}
+
+function ServiceFilterButton({ service, selected, onSelect }) {
+  const isOpen = isServiceOpen(service);
+  const closedNames = closedCounterNames(service);
+  const statusLabel = !isOpen
+    ? closedNames.length ? `Ghișeu închis · ${closedNames.join(', ')}` : 'Fără ghișeu deschis'
+    : closedNames.length ? `Închise: ${closedNames.join(', ')}` : '';
+  return <button
+    type="button"
+    className={`service-filter-pill${selected ? ' selected' : ''}${isOpen ? '' : ' service-filter-pill-closed'}`}
+    aria-pressed={selected}
+    onClick={onSelect}
+  >
+    <span>{service.nume}</span>
+    {statusLabel && <span className="service-filter-status">{statusLabel}</span>}
+  </button>;
+}
+
+function QueueNowServing({ current, selectedService, loading, error }) {
+  const serviceClosed = selectedService && !isServiceOpen(selectedService);
+  return <section className="queue-column current-column">
+    <div className="queue-column-head">
+      <span className="queue-number-icon"><Icon name="monitor" /></span>
+      <div><h2>Se servește acum</h2><span>{current.length} {current.length === 1 ? 'bon' : 'bonuri'}</span></div>
+    </div>
     {error && <Notice>{error}</Notice>}
-    {loading && !queue ? <Spinner label="Se încarcă afișajul..." /> : <div className="queue-columns">
-      <section className="queue-column current-column"><div className="queue-column-head"><span className="queue-number-icon"><Icon name="monitor" /></span><div><h3>Se servește acum</h3><span>{current.length} {current.length === 1 ? 'bon' : 'bonuri'}</span></div></div>{current.length ? current.map((ticket) => <QueueTicket key={ticket.id} ticket={ticket} current />) : <EmptyState title="Se pregătește următorul bon" description="Vă mulțumim pentru răbdare." />}</section>
-      <section className="queue-column waiting-column"><div className="queue-column-head"><span className="queue-number-icon"><Icon name="clock" /></span><div><h3>Urmează la rând</h3><span>{waiting.length} {waiting.length === 1 ? 'persoană' : 'persoane'}</span></div></div>{waiting.length ? waiting.slice(0, 8).map((ticket) => <QueueTicket key={ticket.id} ticket={ticket} />) : <EmptyState title="Nu este nimeni la coadă" description="Poți lua un bon când ești pregătit." />}</section>
+    {serviceClosed && <div className="closed-counter-notice" role="status">
+      <strong>Ghișeu închis</strong>
+      <span>{closedCounterNames(selectedService).join(', ') || 'Nu există un ghișeu deschis pentru acest serviciu.'}</span>
     </div>}
+    {loading ? <Spinner label="Se actualizează coada..." /> : current.length
+      ? current.map((ticket) => <QueueTicket key={ticket.id} ticket={ticket} current />)
+      : serviceClosed
+        ? <EmptyState title="Ghișeu închis" description="Momentan nu se pot chema bonuri pentru acest serviciu." />
+        : <EmptyState title="Se pregătește următorul bon" description="Vă mulțumim pentru răbdare." />}
+  </section>;
+}
+
+function QueueWaiting({ waiting, loading }) {
+  return <section className="queue-column waiting-column">
+    <div className="queue-column-head">
+      <span className="queue-number-icon"><Icon name="clock" /></span>
+      <div><h2>Urmează la rând</h2><span>{waiting.length} {waiting.length === 1 ? 'bon' : 'bonuri'}</span></div>
+    </div>
+    {loading ? <Spinner label="Se actualizează coada..." /> : waiting.length
+      ? waiting.map((ticket) => <QueueTicket key={ticket.id} ticket={ticket} />)
+      : <EmptyState title="Nu este nimeni la coadă" description="Poți lua un bon când ești pregătit." />}
   </section>;
 }
 
 function QueueTicket({ ticket, current }) {
   const number = ticket.cod_bon || ticket.numar_bon || ticket.numar || ticket.cod || `#${ticket.id}`;
-  return <div className={`queue-ticket${current ? ' queue-ticket-current' : ''}`}><strong>{number}</strong><span>{ticket.serviciu_nume || ticket.serviciu?.nume || ticket.nume_serviciu || 'Serviciu'}</span>{current && <span className="queue-counter">{ticket.numar_ghiseu || ticket.ghiseu_numar || '—'}</span>}</div>;
+  return <div className={`queue-ticket${current ? ' queue-ticket-current' : ''}${current && ticket.ghiseu_status === 'inchis' ? ' queue-ticket-counter-closed' : ''}`}>
+    <strong>{number}</strong>
+    <span>{ticket.serviciu_nume || ticket.serviciu?.nume || ticket.nume_serviciu || 'Serviciu'}</span>
+    {current && <span className="queue-counter">{ticket.numar_ghiseu || ticket.ghiseu_numar || '—'}</span>}
+    {current && ticket.ghiseu_status === 'inchis' && <span className="queue-counter-closed-label">Ghișeu închis</span>}
+  </div>;
 }
 
 function Login({ onLogin, error, onBack }) {
@@ -229,6 +325,7 @@ function Login({ onLogin, error, onBack }) {
 
 function Dashboard({ user, onLogout, authError, onAuthError, onPublicView }) {
   const [page, setPage] = useState(user.rol === 'admin' ? 'overview' : 'operator');
+  const isOperator = user?.rol === 'operator';
   const isAdmin = user.rol === 'admin' || user.rol === 'administrator';
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const nav = isAdmin ? [
@@ -237,10 +334,39 @@ function Dashboard({ user, onLogout, authError, onAuthError, onPublicView }) {
     { id: 'ghisee', label: 'Ghișee', icon: 'people' },
     { id: 'istoric', label: 'Istoric bonuri', icon: 'ticket' },
   ] : [{ id: 'operator', label: 'Panou operator', icon: 'monitor' }];
-  const active = nav.find((item) => item.id === page);
-  return <div className="dashboard-shell">
-    <aside className={`sidebar${sidebarOpen ? ' sidebar-open' : ''}`}><div className="sidebar-brand"><Brand /></div><div className="sidebar-label">MENIU PRINCIPAL</div><nav>{nav.map((item) => <button key={item.id} className={`nav-item${page === item.id ? ' selected' : ''}`} onClick={() => { setPage(item.id); setSidebarOpen(false); }}><Icon name={item.icon} size={19} />{item.label}{page === item.id && <Icon name="chevron" size={16} />}</button>)}</nav><div className="sidebar-label public-nav-label">ZONĂ PUBLICĂ</div><nav><button className="nav-item" onClick={() => onPublicView('/kiosk')}><Icon name="ticket" size={19} />Kiosk emitere bonuri</button><button className="nav-item" onClick={() => onPublicView('/afisaj')}><Icon name="monitor" size={19} />Afișaj coadă</button></nav><div className="sidebar-bottom"><div className="sidebar-help"><span className="help-symbol">?</span><div><strong>Ai nevoie de ajutor?</strong><small>Contactează administratorul.</small></div></div><button className="nav-item logout-item" onClick={onLogout}><Icon name="logout" size={19} />Deconectare</button><div className="user-mini"><span className="user-avatar">{(user.username || 'U').slice(0, 1).toUpperCase()}</span><div><strong>{user.username}</strong><small>{isAdmin ? 'Administrator' : 'Operator'}</small></div><span className="online-dot" /></div></div></aside>
-    <div className="dashboard-main"><header className="dashboard-topbar"><button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Deschide meniul">☰</button><div className="breadcrumb">Panou de control <Icon name="chevron" size={15} /> <strong>{active?.label || 'Panou operator'}</strong></div><div className="topbar-right"><span className="live-indicator"><i /> Conectat</span><span className="topbar-avatar">{(user.username || 'U').slice(0, 1).toUpperCase()}</span></div></header><main className="dashboard-content"><Notice onClose={() => onAuthError('')}>{authError}</Notice>{page === 'operator' && <OperatorDashboard user={user} />} {page === 'overview' && <AdminOverview setPage={setPage} />} {page === 'servicii' && <ServicesAdmin />} {page === 'ghisee' && <CountersAdmin />} {page === 'istoric' && <HistoryAdmin />}</main></div>
+  const roleLabel = isAdmin ? 'Admin' : 'Operator';
+  return <div className={`dashboard-shell${isOperator ? ' operator-shell' : ''}`}>
+    <header className="dashboard-topbar">
+      {!isOperator && <button className="mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Deschide meniul">☰</button>}
+      <Brand />
+      <div className="operator-topbar-right">
+        <div className="operator-header-identity">
+          <span className="topbar-avatar">{(user.username || 'U').slice(0, 1).toUpperCase()}</span>
+          <div>
+            <strong>{user.username}</strong>
+            {isOperator && <small>{user.ghiseu?.numar_ghiseu || 'Operator'}</small>}
+          </div>
+          <span className="role-badge" title={isAdmin ? 'Administrator' : 'Operator'}>{roleLabel}</span>
+        </div>
+        <Button variant="secondary" className="operator-logout" onClick={onLogout}>
+          <Icon name="logout" size={17} /> Deconectare
+        </Button>
+      </div>
+    </header>
+    <div className="dashboard-workspace">
+      {!isOperator && <aside className={`sidebar${sidebarOpen ? ' sidebar-open' : ''}`}>
+        <div className="sidebar-label">MENIU PRINCIPAL</div>
+        <nav>{nav.map((item) => <button key={item.id} className={`nav-item${page === item.id ? ' selected' : ''}`} onClick={() => { setPage(item.id); setSidebarOpen(false); }}><Icon name={item.icon} size={19} />{item.label}{page === item.id && <Icon name="chevron" size={16} />}</button>)}</nav>
+        <div className="sidebar-label public-nav-label">ZONĂ PUBLICĂ</div>
+        <nav>
+          <button className="nav-item" onClick={() => onPublicView('/kiosk')}><Icon name="ticket" size={19} />Kiosk emitere bonuri</button>
+          <button className="nav-item" onClick={() => onPublicView('/afisaj')}><Icon name="monitor" size={19} />Afișaj coadă</button>
+        </nav>
+      </aside>}
+      <div className="dashboard-main">
+        <main className="dashboard-content"><Notice onClose={() => onAuthError('')}>{authError}</Notice>{page === 'operator' && <OperatorDashboard user={user} />} {page === 'overview' && <AdminOverview setPage={setPage} />} {page === 'servicii' && <ServicesAdmin />} {page === 'ghisee' && <CountersAdmin />} {page === 'istoric' && <HistoryAdmin />}</main>
+      </div>
+    </div>
   </div>;
 }
 

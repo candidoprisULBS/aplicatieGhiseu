@@ -9,11 +9,37 @@ router.get('/', async (req, res, next) => {
   try {
     const showAll = req.session.user?.rol === 'admin';
     const [rows] = await pool.execute(
-      `SELECT id, nume, prefix, descriere, activ
-       FROM servicii ${showAll ? '' : 'WHERE activ = TRUE'}
-       ORDER BY nume`
+      `SELECT s.id, s.nume, s.prefix, s.descriere, s.activ,
+              g.id AS ghiseu_id, g.numar_ghiseu, g.status AS ghiseu_status
+       FROM servicii s
+       LEFT JOIN ghisee g ON g.serviciu_id = s.id
+       ${showAll ? '' : 'WHERE s.activ = TRUE'}
+       ORDER BY s.nume, g.id`
     );
-    res.json(rows);
+    const services = new Map();
+    for (const row of rows) {
+      if (!services.has(row.id)) {
+        services.set(row.id, {
+          id: row.id,
+          nume: row.nume,
+          prefix: row.prefix,
+          descriere: row.descriere,
+          activ: row.activ,
+          este_deschis: false,
+          ghisee: []
+        });
+      }
+      if (row.ghiseu_id !== null) {
+        const service = services.get(row.id);
+        service.ghisee.push({
+          id: row.ghiseu_id,
+          numar_ghiseu: row.numar_ghiseu,
+          status: row.ghiseu_status
+        });
+        if (row.ghiseu_status === 'deschis') service.este_deschis = true;
+      }
+    }
+    res.json([...services.values()]);
   } catch (error) {
     next(error);
   }

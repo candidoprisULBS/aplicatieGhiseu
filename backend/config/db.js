@@ -7,6 +7,7 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'queue_management',
   charset: 'utf8mb4',
+  allowPublicKeyRetrieval: true,
   waitForConnections: true,
   connectionLimit: 10
 });

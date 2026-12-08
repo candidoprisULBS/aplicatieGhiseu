@@ -17,7 +17,8 @@ router.get('/', async (req, res, next) => {
   try {
     const [inDesfasurare] = await pool.execute(
       `SELECT b.id, b.cod_bon, b.serviciu_id, b.ghiseu_id, b.status,
-              b.created_at, b.chemat_la, g.numar_ghiseu, s.nume AS serviciu_nume
+              b.created_at, b.chemat_la, g.numar_ghiseu,
+              g.status AS ghiseu_status, s.nume AS serviciu_nume
        FROM bonuri b
        JOIN ghisee g ON g.id = b.ghiseu_id
        JOIN servicii s ON s.id = b.serviciu_id
@@ -83,6 +84,18 @@ router.post('/', validateTicketCreate, async (req, res, next) => {
       return res.status(404).json({ mesaj: 'Serviciul nu există sau nu este activ.' });
     }
     const service = services[0];
+    const [openCounters] = await connection.execute(
+      `SELECT id FROM ghisee
+       WHERE serviciu_id = ? AND status = 'deschis'
+       FOR UPDATE`,
+      [service.id]
+    );
+    if (!openCounters.length) {
+      await connection.rollback();
+      return res.status(400).json({
+        mesaj: 'Ghișeul este momentan închis. Nu se pot elibera bonuri de ordine.'
+      });
+    }
     const [counts] = await connection.execute(
       `SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(cod_bon, '-', -1) AS UNSIGNED)), 0) AS total
        FROM bonuri
